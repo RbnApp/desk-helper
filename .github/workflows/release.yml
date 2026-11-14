@@ -1,5 +1,5 @@
 # Sürüm yayımlama: main'e package.json'daki sürümü değiştiren bir push gelince Windows kurucusunu derler,
-# vX.Y.Z etiketini ve GitHub Release'ini kendisi oluşturur, exe + .blockmap + latest.yml yükler.
+# vX.Y.Z etiketini ve GitHub Release'ini kendisi oluşturur, exe + .sha256 + .blockmap + latest.yml yükler.
 # Uygulamanın otomatik güncellemesi bu Release'teki latest.yml'e bakar. Release notu CHANGELOG.md'deki
 # "## X.Y.Z" bölümünden alınır. O sürümün Release'i zaten varsa hiçbir şey yapmaz.
 # Elle çalıştırmak için: Actions > Release > Run workflow.
@@ -59,8 +59,11 @@ jobs:
           V=${{ steps.v.outputs.version }}
           awk -v v="$V" '$0 ~ "^## " v "( |$)" {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Desk Helper $V" > notes.md
+          # Web sitesi (rbnbilisim.com.tr/uygulamalar) en yeni sürüm için .exe + .sha256 ister.
+          (cd dist && sha256sum "DeskHelper-Setup-$V.exe" > "DeskHelper-Setup-$V.exe.sha256")
           gh release create "v$V" \
             "dist/DeskHelper-Setup-$V.exe" \
+            "dist/DeskHelper-Setup-$V.exe.sha256" \
             "dist/DeskHelper-Setup-$V.exe.blockmap" \
             dist/latest.yml \
             --title "Desk Helper $V" --notes-file notes.md --target "$GITHUB_SHA"
