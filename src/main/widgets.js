@@ -176,6 +176,8 @@ function openSys(getMain) {
   };
   sysWin.on('resized', () => { remember(); if (load().sys.edge !== 'free') placeSys(); });
   sysWin.on('moved', remember);
+  const vis = (v) => () => { if (sysWin && !sysWin.isDestroyed()) sysWin.webContents.send('widget:visible', v); };
+  sysWin.on('show', vis(true)); sysWin.on('restore', vis(true)); sysWin.on('hide', vis(false)); sysWin.on('minimize', vis(false));
   sysWin.on('blur', () => { if (load().sys.layer === 'bottom') sendToBottom(); });
   sysWin.on('closed', () => { sysinfo.stop(); sysWin = null; appbarOn = false; getMain()?.webContents.send('widget:state', { sys: false }); });
   c.open = true; save();

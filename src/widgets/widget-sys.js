@@ -39,7 +39,7 @@ function paintClock() {
   const hr = d.getHours();
   $('#greet').textContent = hr >= 5 && hr < 11 ? t('Günaydın!') : hr < 17 && hr >= 11 ? t('İyi günler!') : hr < 22 && hr >= 17 ? t('İyi akşamlar!') : t('İyi geceler!');
 }
-setInterval(paintClock, 1000);
+let clockT = null;
 const upText = (s) => { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (lang === 'en' ? 'Up' : 'Açık') + ' ' + (d ? d + t('g') + ' ' : '') + hh + t('s') + ' ' + m + t('dk'); };
 
 // --- Bölümler ---
@@ -53,6 +53,7 @@ const secEls = {};
 function buildSections() {
   const box = $('#secs');
   box.replaceChildren();
+  for (const k of Object.keys(secEls)) delete secEls[k]; // gizlenen bölümün eski öğesi kalmasın (zamanlayıcı/çizim ona işlemesin)
   for (const s of SECTIONS) {
     if (cfg.hidden?.[s.id]) continue;
     const extra = h('span', { class: 'sx' });
@@ -80,14 +81,32 @@ const WMO = {
 const wmo = (c, day = 1) => { const w = WMO[c] || ['🌡️', '']; return [c <= 1 && !day ? '🌙' : w[0], w[1]]; };
 let weatherT = null;
 function setupWeather() {
+  clearInterval(weatherT); weatherT = null; // bölüm gizliyse de eski zamanlayıcı kalmasın
   const s = secEls.weather;
   if (!s) return;
   const city = h('button', { class: 'city', text: cfg.city || t('Şehir seç'), title: t('Şehri değiştir') });
   city.onclick = (e) => { e.stopPropagation(); editCity(); };
   s.extra.replaceChildren(city);
+  if (!active) return; // görünmüyorken ağ isteği yok; görününce setActive yeniler
   loadWeather();
-  clearInterval(weatherT);
   weatherT = setInterval(loadWeather, 15 * 60000);
+}
+// Panel yalnız GÖRÜNÜRKEN çalışır: gizli/küçültülmüş/örtülüyken ölçüm (sysinfo), saat ve hava durumu zamanlayıcıları durur.
+// Tek kaynak: ana süreçten 'widget:visible' (show/hide/minimize/restore) ve belgenin visibilitychange olayı.
+let active = false;
+function setActive(v) {
+  v = !!v;
+  if (v === active) return;
+  active = v;
+  if (v) {
+    paintClock(); clockT = setInterval(paintClock, 1000);
+    window.wd.sysStart(); // ilk tick hemen gelir
+    if (secEls.weather) { loadWeather(); clearInterval(weatherT); weatherT = setInterval(loadWeather, 15 * 60000); } // main'de 15 dk önbellek var
+  } else {
+    clearInterval(clockT); clockT = null; clearInterval(weatherT); weatherT = null;
+    window.wd.sysStop();
+  }
+  window.__sysActive = active;
 }
 // Şehir seçimi: yazdıkça Türkiye'nin 81 ili arasından eşleşenler listelenir (Türkçe harflerden bağımsız: "ant" → Antalya,
 // "igdir" → Iğdır, plaka "07" → Antalya). Listede yoksa yurt dışı şehirler Open-Meteo'dan aranır. Tık ya da ↑/↓ + Enter seçer,
@@ -310,7 +329,6 @@ function applyCfg(c) {
 }
 (async () => {
   applyCfg(await window.wd.get());
-  paintClock();
   $('#gear').onclick = gearMenu;
   $('#close').onclick = () => window.wd.close();
   $('#gear').title = t('Ayarlar'); $('#close').title = t('Kapat');
@@ -322,7 +340,9 @@ function applyCfg(c) {
     push('cpu', d.cpu); push('gpu', d.nv?.util ?? d.gpu); push('net', (d.rx || 0) + (d.tx || 0)); push('disk', (d.dr || 0) + (d.dw || 0));
     paintTele(d); paintProcs(d);
   });
-  window.wd.sysStart();
+  window.wd.onVisible?.((v) => setActive(v && document.visibilityState !== 'hidden'));
+  document.addEventListener('visibilitychange', () => setActive(document.visibilityState === 'visible'));
+  setActive(document.visibilityState === 'visible');
   staticInfo = await window.wd.sysStatic();
   paintHw(); if (last) paintTele(last);
 })();

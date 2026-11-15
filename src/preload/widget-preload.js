@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('wd', {
   close: () => ipcRenderer.send('widget:close'),
   onConfig: (fn) => ipcRenderer.on('widget:config', (_e, c) => fn(c)),
   sysStart: () => ipcRenderer.send('sys:start'),
+  onVisible: (fn) => ipcRenderer.on('widget:visible', (_e, v) => fn(v)),
   sysStop: () => ipcRenderer.send('sys:stop'),
   onTick: (fn) => ipcRenderer.on('sys:tick', (_e, d) => fn(d)),
   sysStatic: () => ipcRenderer.invoke('sys:static'),
