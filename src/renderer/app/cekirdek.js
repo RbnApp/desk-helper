@@ -111,7 +111,10 @@ function defaultState() {
   return { schema: STATE_SCHEMA, shortcuts: defaultShortcuts(), spaces: [sp], activeSpace: sp.id, workspaces: sp.workspaces, activeWs: ws.id, favorites: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
-const DEFAULT_SETTINGS = { sleepMin: '0', lang: 'tr', theme: 'dark', startWithWindows: false, alwaysOnTop: false, startDock: 'last', notesDir: '', confirmTabClose: true, accent: '#4f8cff', autoUpdate: true };
+const DEFAULT_SETTINGS = { sleepMin: '0', lang: 'tr', theme: 'dark', startWithWindows: false, alwaysOnTop: false, startDock: 'last', notesDir: '', confirmTabClose: true, accent: '#4f8cff', autoUpdate: true,
+  // DAPP-128: boşta panel/sekme askıya alma süresi (dk, '0' kapalı) · düşük bellek modu (GPU kapalı; açılışta uygulanır) ·
+  // kamera/mikrofon izni ('deny' | 'ask' | 'allow'; main.js okur)
+  idleSuspendMin: '15', lowMemMode: false, mediaPerm: 'deny' };
 // Tema rengi: tek renk seçilir; çerçeveler, düğmeler, seçili öğeler, odak çizgileri hep bu renkten gelir (style.css --accent).
 const ACCENTS = ['#4f8cff', '#7c5cff', '#e0559a', '#e5534b', '#f08c2e', '#d4a72c', '#2fb36b', '#17a2b8', '#8a8f9c'];
 
@@ -565,6 +568,67 @@ function sleepNow() {
   if (n) renderTabs();
   return n;
 }
+// ---------- Askıya alma: açık çalışma alanında da kullanılmayan panel / tarayıcı sekmesi (DAPP-128) ----------
+// Ayarlardaki süre (state.settings.idleSuspendMin, varsayılan DEFAULT_SETTINGS'te) boyunca dokunulmayan, sessiz ve
+// forma yazı girilmemiş web paneli ya da arka plan tarayıcı sekmesi kapatılır (renderer süreci biter); adresi saklanır,
+// tıklayınca aynı adresle yeniden yüklenir. ASLA askıya alınmayanlar: etkin (son tıklanan) panel, fare üstündeki panel,
+// etkin tarayıcı sekmesi (panel boştaysa panelle birlikte), ses/medya çalan, doldurulmuş form/metin kutusu olan sayfa,
+// WhatsApp / Telegram / Instagram / X (bildirim sayan servisler), okunmamış sayısı olan sayfa, gizli pencere.
+// Çalışma alanı uykusuyla (sleepMin: görünmeyen sekme) çakışmaz: o başka sekmede, bu yalnız bakılan sekmede çalışır.
+const idleSusp = new Set(); // askıdaki panel kimlikleri (yalnız bu oturumluk; adres leaf.url / tab.url'de durur)
+const serviceOfUrl = (u) => { let host = ''; try { host = new URL(u).hostname; } catch {} return SERVICES.find((x) => x.re.test(host))?.id || null; };
+const PAGE_QUIET_QUERY = `(() => { try {
+  if ([...document.querySelectorAll('video,audio')].some((x) => !x.paused && !x.ended && x.readyState > 1)) return false;
+  if ([...document.querySelectorAll('textarea,input')].some((x) => (x.tagName === 'TEXTAREA' || /^(text|email|tel|url|number|password)$/.test(x.type)) && x.value && x.value !== x.defaultValue)) return false;
+  if ([...document.querySelectorAll('[contenteditable=""],[contenteditable="true"]')].some((x) => (x.textContent || '').trim())) return false;
+  return true; } catch { return false; } })()`;
+// Sayfa askıya alınabilir mi: ses yok, oynayan medya yok, kullanıcının yazdığı bir şey yok. Sorgu başarısızsa HAYIR.
+async function pageQuiet(wv) {
+  try { if (wv.isCurrentlyAudible()) return false; return (await wv.executeJavaScript(PAGE_QUIET_QUERY, false)) === true; } catch { return false; }
+}
+const unreadTitle = (title) => /^\(\d+\+?\)/.test(title || '');
+function buildSuspended(p) {
+  p.suspended = true;
+  let host = ''; try { host = new URL(p.leaf.url || (p.leaf.tabs?.find((x) => x.id === p.leaf.activeTab)?.url) || '').hostname; } catch {}
+  p.body.append(h('button', { class: 'susp', title: t('Yeniden yükle'), onclick: () => resumePanel(p) },
+    h('span', { class: 'susp-i', textContent: '💤' }),
+    h('span', { class: 'susp-t', textContent: t('Askıya alındı — bellek boşaltıldı') }),
+    host ? h('span', { class: 'susp-h', textContent: host }) : null,
+    h('span', { class: 'susp-s', textContent: t('Tıkla: sayfa yeniden yüklenir. Sayfada kaydedilmemiş bir şey varsa kaybolmuş olabilir.') })));
+}
+function resumePanel(p) {
+  idleSusp.delete(p.leaf.id);
+  const ws = p.ws, id = p.leaf.id;
+  destroyPanel(id);
+  layout();
+  setActive(ws, id);
+}
+async function idleTick() {
+  const min = +(state?.settings.idleSuspendMin ?? 0) || 0;
+  if (!state || min <= 0 || idleBusy) return 0;
+  idleBusy = true;
+  let n = 0;
+  try {
+    const ms = min * 60000;
+    for (const [id, p] of [...panels]) {
+      if (p.suspended || !panels.has(id)) continue;
+      if (p.leaf.kind === 'browser' && p.suspendIdleTabs) n += await p.suspendIdleTabs(ms);
+      if (p.ws.id !== state.activeWs) continue; // görünmeyen sekmeler sleepTick'in işi
+      if (p.leaf.kind !== 'web' && p.leaf.kind !== 'browser') continue;
+      const stamp = p.lastUse || 0;
+      if (p.ws.active === id || p.el.matches(':hover') || Date.now() - stamp < ms || p.unread || !canSleep(p)) continue;
+      if (p.leaf.kind === 'browser') { if (!(await p.tabsQuiet?.())) continue; }
+      else if (!(await pageQuiet(p.wv))) continue;
+      // bekleme sırasında kullanıcı dokunduysa vazgeç
+      if (!panels.has(id) || p.lastUse !== stamp || p.ws.active === id || p.el.matches(':hover')) continue;
+      idleSusp.add(id); destroyPanel(id); n++;
+    }
+  } finally { idleBusy = false; }
+  if (n) { layout(); renderTabs(); }
+  return n;
+}
+let idleBusy = false;
+setInterval(() => { if (state) idleTick(); }, 60000);
 setInterval(() => { if (state) sleepTick(); }, 60000);
 setInterval(() => { if (state) mediaTick(); }, MEDIA_POLL_MS);
 
@@ -579,6 +643,7 @@ function destroyPanel(id, { close = false } = {}) {
 }
 
 function closePanel(ws, id) {
+  idleSusp.delete(id); asleep.delete(id);
   destroyPanel(id, { close: true });
   removeLeaf(ws, id);
   if (ws.active === id) ws.active = leaves(ws.root)[0]?.id;
@@ -595,10 +660,11 @@ function createPanel(ws, leaf) {
   const el = h('div', { class: 'panel' }, head, body);
   layers.get(ws.id).append(el);
 
-  const p = { el, ws, leaf, title, tools, body };
+  const p = { el, ws, leaf, title, tools, body, lastUse: Date.now() };
   panels.set(leaf.id, p);
   setTitle(p, leaf.title);
-  el.addEventListener('mousedown', () => setActive(ws, leaf.id), true);
+  el.addEventListener('mousedown', () => { p.lastUse = Date.now(); setActive(ws, leaf.id); }, true);
+  el.addEventListener('mouseenter', () => { p.lastUse = Date.now(); });
   head.addEventListener('mousedown', (e) => { if (e.target.tagName !== 'BUTTON') startMove(e, ws, p); });
   head.addEventListener('dblclick', (e) => { if (e.target.tagName !== 'BUTTON') renamePanel(p); });
   head.addEventListener('contextmenu', (e) => {
@@ -611,7 +677,8 @@ function createPanel(ws, leaf) {
     ]);
   });
 
-  if (leaf.kind === 'native') buildNative(p);
+  if (idleSusp.has(leaf.id) && (leaf.kind === 'web' || leaf.kind === 'browser')) buildSuspended(p);
+  else if (leaf.kind === 'native') buildNative(p);
   else if (leaf.kind === 'web') buildWeb(p);
   else if (leaf.kind === 'browser') buildBrowser(p);
   else if (leaf.kind === 'notes') buildNotes(p);

@@ -8,6 +8,10 @@ GitHub'da yayımlanınca sürüm notu olarak bu dosyadaki ilgili bölüm kullan�
 **Yeni**
 - Uygulama kendi önbelleğini kendisi temizliyor. Web panellerinin ve tarayıcı profillerinin önbelleği (HTTP önbelleği, kod önbelleği, Service Worker CacheStorage) hiç budanmadığı için veri klasörü 4,9 GB'a kadar şişebiliyordu. Artık açılışın ardından (pencere açıldıktan sonra, kullanıcıyı bekletmeden) bir kez, ayrıca çalışırken toplam önbellek 500 MB'ı aşınca otomatik temizleniyor. Çerezler, girişler, localStorage, IndexedDB ve ayarlar silinmiyor; hesaplar açık kalıyor.
 - Ayarlar › Bellek sekmesinde önbelleğin güncel boyutu ve "Önbelleği temizle" düğmesi.
+- Kullanılmayan panel ve tarayıcı sekmeleri askıya alınıyor: etkin olmayan, dokunulmayan, sessiz ve yazılmış formu olmayan web paneli ya da arka plan tarayıcı sekmesi (varsayılan 15 dk, Ayarlar › Bellek'ten 10/15/30/60 dk ya da kapalı) belleği boşaltır; adres ve başlık kalır, 💤 işaretli yere tıklayınca yeniden yüklenir. WhatsApp, Telegram, Instagram, X, ses çalan sayfa ve etkin panel hiçbir zaman askıya alınmaz. Kaydedilmemiş form verisi kaybolabileceği için işaret ve uyarı gösterilir.
+- Ayarlar › Bellek: "Düşük bellek modu" (ekran kartı hızlandırmasını kapatır, açılışta uygulanır, değişiklik için Desk Helper'ın yeniden başlatılması gerekir).
+- Web sayfalarının kamera ve mikrofon isteği varsayılan olarak reddedilir; Ayarlar › Bellek'ten "Her site için sor" ya da "İzin ver" seçilebilir (WhatsApp Web görüntülü/sesli arama için gerekir).
+- Süreç türü bazlı bellek ölçümü açılışta, 30 dakikada ve 3 saatte yerel `bellek-olcum.log` dosyasına yazılır (yalnız sayılar).
 
 ## 0.4.6 · 2026-11-06
 

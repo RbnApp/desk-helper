@@ -347,7 +347,9 @@ async function openSettings(tab = 'settings') {
   Modal.open({ title: 'Desk Helper', icon: '⚙', size: 'md', cls: 'mdl-ayarlar', buttons: [{ label: t('Tamam'), primary: true, value: true }], onClose: () => { try { offScStatus?.(); } catch {} }, body: (api) => {
     const sel = (key, opts, after) => h('select', { onchange: (e) => { set(key, e.target.value); after?.(); } },
       ...opts.map(([v, txt]) => h('option', { value: v, textContent: txt, selected: s[key] === v })));
-    const chk = (key) => h('input', { type: 'checkbox', checked: !!s[key], onchange: (e) => set(key, e.target.checked) });
+    const lowMemAtOpen = !!s.lowMemMode; // açılışta uygulanan değer (yalnız bu pencerede karşılaştırma için)
+    const lowMemNote = h('div', { class: 'hint warn', hidden: true, textContent: '⟳ ' + t('Değişikliğin geçerli olması için Desk Helper\'ı kapatıp yeniden aç.') });
+    const chk = (key) => h('input', { type: 'checkbox', checked: !!s[key], onchange: (e) => { set(key, e.target.checked); if (key === 'lowMemMode') lowMemNote.hidden = !!s.lowMemMode === lowMemAtOpen; } });
     const notesLbl = h('span', { class: 'hint', textContent: s.notesDir || info.defaultNotesDir, title: s.notesDir || info.defaultNotesDir });
     function set(key, val) { s[key] = val; applySettings(); save(); }
     function accentRow() {
@@ -465,11 +467,12 @@ async function openSettings(tab = 'settings') {
       const total = list.reduce((a, r) => a + r.kb, 0), max = list[0]?.kb || 1;
       const mb = (kb) => Math.round(kb / 1024).toLocaleString(lang === 'en' ? 'en' : 'tr') + ' MB';
       memTotal.textContent = mb(total);
-      memList.replaceChildren(...list.map((r) => h('div', { class: 'mem-row' },
+      memList.replaceChildren(...[...list.map((r) => h('div', { class: 'mem-row' },
         h('span', { class: 'mem-l', textContent: r.label, title: r.label }),
         h('span', { class: 'mem-bar' }, h('i', { style: `width:${Math.max(2, r.kb / max * 100)}%` })),
         h('span', { class: 'mem-v', textContent: mb(r.kb) }))),
-        asleep.size ? h('div', { class: 'hint', textContent: '💤 ' + t('Uyuyan panel: {n} (bellek kullanmıyor)', { n: asleep.size }) }) : null);
+        asleep.size ? h('div', { class: 'hint', textContent: '💤 ' + t('Uyuyan panel: {n} (bellek kullanmıyor)', { n: asleep.size }) }) : null,
+        idleSusp.size ? h('div', { class: 'hint', textContent: '💤 ' + t('Askıya alınan panel: {n} (tıklayınca yeniden yüklenir)', { n: idleSusp.size }) }) : null].filter(Boolean));
     }
     const cacheMB = h('b', { textContent: '…' });
     const cacheBtn = h('button', { textContent: '🧹 ' + t('Önbelleği temizle') });
@@ -487,7 +490,17 @@ async function openSettings(tab = 'settings') {
       h('div', { class: 'hint', textContent: t('Çerezler, girişler ve kayıtlı veriler silinmez. Uygulama önbelleği açılışta ve {n} MB üstüne çıkınca kendiliğinden temizler.', { n: 500 }) }),
       h('label', { class: 'row' }, t('Görünmeyen sekmelerdeki web panellerini uyut'),
         sel('sleepMin', [['0', t('Kapalı')], ['5', t('{n} dakika sonra', { n: 5 })], ['15', t('{n} dakika sonra', { n: 15 })], ['30', t('{n} dakika sonra', { n: 30 })], ['60', t('1 saat sonra')]])),
-      h('div', { class: 'hint', textContent: t('Uyuyan panel sekmesine geçince kaldığı adresle yeniden açılır. WhatsApp, Telegram, Instagram ve X bildirim kaçmasın diye hiç uyutulmaz. Ses çalan veya son 15 dakikada ses çalmış paneller de uyutulmaz.') }));
+      h('div', { class: 'hint', textContent: t('Uyuyan panel sekmesine geçince kaldığı adresle yeniden açılır. WhatsApp, Telegram, Instagram ve X bildirim kaçmasın diye hiç uyutulmaz. Ses çalan veya son 15 dakikada ses çalmış paneller de uyutulmaz.') }),
+      // DAPP-128: açık çalışma alanındaki boşta panel/sekme askısı · düşük bellek modu · kamera/mikrofon izni
+      h('label', { class: 'row' }, t('Kullanılmayan panel ve sekmeleri askıya al'),
+        sel('idleSuspendMin', [['0', t('Kapalı')], ['10', t('{n} dakika sonra', { n: 10 })], ['15', t('{n} dakika sonra', { n: 15 })], ['30', t('{n} dakika sonra', { n: 30 })], ['60', t('1 saat sonra')]])),
+      h('div', { class: 'hint', textContent: t('Açık çalışma alanında da dokunulmayan panel ya da arka plandaki tarayıcı sekmesi belleği boşaltır; 💤 işaretli yere tıklayınca yeniden yüklenir. Sayfada kaydedilmemiş bir şey olabilir: yazı girilmiş formlar, ses çalan sayfalar, etkin panel, WhatsApp, Telegram, Instagram ve X askıya alınmaz.') }),
+      h('label', { class: 'row' }, t('Düşük bellek modu (ekran kartı hızlandırmasını kapat)'), chk('lowMemMode')),
+      h('div', { class: 'hint', textContent: t('Ekran kartı işlemi daha az bellek tutar; video ve animasyonlar biraz yavaşlayabilir. Değişiklik Desk Helper kapatılıp yeniden açılınca geçerli olur.') }),
+      lowMemNote,
+      h('label', { class: 'row' }, t('Web sayfaları kamera ve mikrofon isteyince'),
+        sel('mediaPerm', [['deny', t('Reddet (önerilen)')], ['ask', t('Her site için sor')], ['allow', t('İzin ver')]])),
+      h('div', { class: 'hint', textContent: t('Reddedilince kamera ve ses servisleri boşta bellek tutmaz. WhatsApp Web sesli/görüntülü arama ya da bir toplantı sitesi kullanacaksan "Her site için sor" seç.') }));
 
     // Sekme sırası (kullanıcı, 02.11.2026): Ayarlar · Kısayollar · Bellek · Yenilikler · Hakkında.
     const TABS = [

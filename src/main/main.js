@@ -31,6 +31,50 @@ app.userAgentFallback = CHROME_UA;
 
 function readJson(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } }
 
+// Düşük bellek modu (DAPP-128): GPU/donanım hızlandırma ancak uygulama hazır olmadan kapatılabilir; bu yüzden ayar,
+// pencere açılmadan önce state.json'dan okunur. Değişince yeniden başlatma gerekir (Ayarlar › Bellek söyler).
+try { if (readJson(statePath())?.settings?.lowMemMode === true) app.disableHardwareAcceleration(); } catch {}
+
+// Kamera/mikrofon izni (DAPP-128): varsayılan "reddet". Boştaki cihaz servisleri (video_capture, audio) bellek yer ve bir web
+// sayfası izin isteyince açılıyor. Ayar settings.mediaPerm: 'deny' (varsayılan) | 'ask' | 'allow'. Medya dışındaki
+// izinler (bildirim, pano…) eskisi gibi verilir: yalnız Electron'un varsayılanı korunur.
+const mediaPerm = () => (['ask', 'allow'].includes(settings.mediaPerm) ? settings.mediaPerm : 'deny');
+const mediaKararlari = new Map(); // 'ask' modunda köken -> bu oturumdaki karar
+const izinKoken = (u) => { try { return new URL(u).origin; } catch { return String(u || ""); } };
+async function mediaSor(wc, origin, types) {
+  const key = izinKoken(origin);
+  if (mediaKararlari.has(key)) return mediaKararlari.get(key);
+  const en = settings.lang === 'en';
+  const what = types.includes('video') ? (en ? 'camera' : 'kamera') : (en ? 'microphone' : 'mikrofon');
+  const host = (() => { try { return new URL(origin).host; } catch { return origin || '?'; } })();
+  const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
+    type: 'question', buttons: en ? ['Allow', 'Block'] : ['İzin ver', 'Engelle'], defaultId: 1, cancelId: 1, noLink: true,
+    message: en ? `${host} wants to use your ${what}` : `${host} ${what} kullanmak istiyor`,
+    detail: en ? 'The answer is remembered until Desk Helper closes. Change the default in Settings > Memory.' : 'Yanıt Desk Helper kapanana kadar hatırlanır. Varsayılanı Ayarlar › Bellek sekmesinden değiştirebilirsin.',
+  });
+  const ok = r.response === 0;
+  mediaKararlari.set(key, ok);
+  return ok;
+}
+function izinKur(ses) {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission !== 'media') return callback(true);
+    const mod = mediaPerm();
+    if (mod === 'allow') return callback(true);
+    if (mod === 'deny') return callback(false);
+    const types = details?.mediaTypes?.length ? details.mediaTypes : ['audio'];
+    mediaSor(wc, details?.requestingUrl || wc?.getURL?.() || '', types).then(callback, () => callback(false));
+  });
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
+    if (permission !== 'media') return true;
+    const mod = mediaPerm();
+    if (mod === 'allow') return true;
+    if (mod === 'deny') return false;
+    return mediaKararlari.get(izinKoken(origin)) === true;
+  });
+}
+app.on('session-created', (ses) => { try { izinKur(ses); } catch (err) { console.warn('izin işleyicisi', err?.message); } });
+
 // Pencereyi ekranın sol/sağ yarısına veya üçte birine yerleştir.
 function dock(where) {
   const { workArea: a } = screen.getDisplayMatching(win.getBounds());
@@ -837,6 +881,7 @@ else {
     motion.cleanup();
     createWindow();
     try { require('./cache-clean').baslat(); } catch (e) { console.warn('[desk] önbellek temizliği başlatılamadı: ' + (e?.message || e)); }
+    try { require('./bellek-olcum').baslat(); } catch (e) { console.warn('[desk] bellek ölçümü başlatılamadı: ' + (e?.message || e)); }
     // Önceki açılış güncellemeyle kapandıysa: sürüm değiştiyse sessizce biter, değişmediyse kullanıcıya haber verir
     // ve eksik kısayolları yeniden oluşturur (bkz. src/main/update.js).
     try { update.startup(); } catch (e) { update.log('warn', 'açılış toparlanması: ' + (e?.message || e)); }

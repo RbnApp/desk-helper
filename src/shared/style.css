@@ -112,6 +112,13 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-selec
 .frow .n { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .frow .m { color: var(--muted); font-size: 12px; width: 70px; text-align: right; }
 .ferr { padding: 12px; color: #ff8080; }
+/* Askıya alınmış panel (DAPP-128): bellek boşaltıldı, tıklayınca yeniden yüklenir */
+.susp { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 16px; background: transparent; color: var(--muted); text-align: center; line-height: 1.5; font-size: 13px; cursor: pointer; }
+.susp:hover { color: var(--text); background: rgba(127,127,127,.08); }
+.susp .susp-i { font-size: 30px; }
+.susp .susp-t { color: var(--text); font-weight: 600; }
+.susp .susp-s { max-width: 320px; font-size: 12px; }
+.br-tab.susp { position: static; inset: auto; width: auto; padding: 5px 6px 5px 10px; opacity: .65; flex-direction: row; justify-content: flex-start; background: transparent; line-height: normal; }
 
 /* Modal motoru (src/modal.js): bütün açılır pencerelerin tek tasarımı */
 #modal { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0); display: flex; align-items: center; justify-content: center; padding: 16px; transition: background .14s; }

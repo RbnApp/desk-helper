@@ -38,7 +38,7 @@ function buildBrowser(p) {
   const L = p.leaf;
   if (L.profile === '__private') L.tabs = []; // gizli pencere yeniden açılınca boş başlar
   if (!L.tabs?.length) L.tabs = [{ id: uid(), url: L.url || HOME_URL, title: '' }];
-  for (const tab of L.tabs) tab.url = stableUrl(tab.url);
+  for (const tab of L.tabs) { tab.url = stableUrl(tab.url); delete tab.susp; delete tab.used; } // askı/kullanım yalnız bu oturumluk
   if (!L.tabs.some((x) => x.id === L.activeTab)) L.activeTab = L.tabs[0].id;
   L.profile ||= 'default';
   const strip = h('div', { class: 'br-tabs' });
@@ -151,6 +151,7 @@ function buildBrowser(p) {
   function show(id) {
     L.activeTab = id;
     const tab = L.tabs.find((x) => x.id === id);
+    tab.used = Date.now(); delete tab.susp; // askıya alınmış sekme burada aynı adresle yeniden yüklenir (makeView)
     if (!wvs.has(id)) makeView(tab);
     for (const [tid, wv] of wvs) wv.classList.toggle('on', tid === id);
     paintDevice();
@@ -158,6 +159,28 @@ function buildBrowser(p) {
     setTitle(p, L.title + (tab.title ? ' · ' + tab.title : ''));
     renderStrip(); updateNav(); updateStar(); paintZoom(); save(); renderTabs();
   }
+  // Askıya alma (DAPP-128, bkz. cekirdek.js idleTick): etkin olmayan, `ms` süredir bakılmayan, sessiz ve forma yazı girilmemiş
+  // sekmenin webview'i kaldırılır; adres tab.url'de kalır, sekmeye tıklanınca show() aynı adresle yeniden kurar.
+  // WhatsApp/Telegram/Instagram/X adresli, okunmamış sayılı başlıklı, gizli pencere ve ses çalan sekmeler atlanır.
+  const tabExempt = (tab) => L.profile === '__private' || counted(serviceOfUrl(tab.url)) || unreadTitle(tab.title);
+  p.suspendIdleTabs = async (ms) => {
+    let n = 0;
+    for (const [tid, wv] of [...wvs]) {
+      const tab = L.tabs.find((x) => x.id === tid);
+      if (!tab || tid === L.activeTab || tabExempt(tab) || Date.now() - (tab.used || 0) < ms) continue;
+      const stamp = tab.used || 0;
+      if (!(await pageQuiet(wv))) continue;
+      if (!wvs.has(tid) || tid === L.activeTab || (tab.used || 0) !== stamp) continue;
+      wv.remove(); wvs.delete(tid); tab.susp = true; tab.loading = false; n++;
+    }
+    if (n) renderStrip();
+    return n;
+  };
+  // Panel bütünüyle askıya alınmadan önce: tüm sekmeler uygun mu (hepsi sessiz, hiçbiri muaf değil).
+  p.tabsQuiet = async () => {
+    for (const [tid, wv] of wvs) { const tab = L.tabs.find((x) => x.id === tid); if (!tab || tabExempt(tab) || !(await pageQuiet(wv))) return false; }
+    return !L.tabs.some((x) => tabExempt(x));
+  };
   function closeTab(id) {
     const i = L.tabs.findIndex((x) => x.id === id);
     if (i < 0) return;
@@ -201,8 +224,8 @@ function buildBrowser(p) {
     strip.replaceChildren(...L.tabs.map((tab) => {
       const ic = tab.loading ? h('span', { class: 'br-spin' }) : tab.icon ? h('img', { src: tab.icon, alt: '' }) : h('span', { textContent: '🌐' });
       if (ic.tagName === 'IMG') ic.onerror = () => ic.replaceWith(h('span', { textContent: '🌐' }));
-      const el = h('div', { class: 'br-tab' + (tab.id === L.activeTab ? ' on' : ''), title: (tab.title || tab.url || '') },
-        ic, h('span', { class: 'n', textContent: tab.title || tab.url || t('Yeni sekme') }),
+      const el = h('div', { class: 'br-tab' + (tab.id === L.activeTab ? ' on' : '') + (tab.susp ? ' susp' : ''), title: (tab.susp ? '💤 ' + t('Askıya alındı: tıklayınca yeniden yüklenir') + '\n' : '') + (tab.title || tab.url || '') },
+        ic, h('span', { class: 'n', textContent: (tab.susp ? '💤 ' : '') + (tab.title || tab.url || t('Yeni sekme')) }),
         h('button', { class: 'x', textContent: '✕', title: t('Sekmeyi kapat'), onclick: (e) => { e.stopPropagation(); closeTab(tab.id); } }));
       el.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab.id); } });
       el.addEventListener('click', () => show(tab.id));

@@ -214,6 +214,29 @@ async function hedefBul(suzgec, sure = 25000) {
       await bekle(`!document.querySelector('#modal').hidden && !!document.querySelector('#modal .mdl')`, 'ayarlar penceresi');
       sonuc.ayarlar.acildi = await ev(`document.querySelector('#modal .mdl-title')?.textContent || ''`);
       await kare('05-ayarlar.png');
+      // 4b) Bellek sekmesi (DAPP-128): gerçek tıklamayla aç; yeni satırlar var mı, düşük bellek anahtarı tıklanınca durum + uyarı değişiyor mu
+      await tiklaMetin('#modal .dtabs button', 'Bellek');
+      await bekle(`!!document.querySelector('#modal .pane.mem:not([hidden])')`, 'bellek sekmesi');
+      await kare('05b-ayarlar-bellek.png');
+      const satir = (ad) => `[...document.querySelectorAll('#modal .pane.mem label.row')].find((e) => e.textContent.includes(${it(ad)}))`;
+      const dusuk = satir('Düşük bellek modu');
+      sonuc.ayarlar.bellek = {
+        askiSatiri: await ev(`!!(${satir('askıya al')})`),
+        dusukSatiri: await ev(`!!(${dusuk})`),
+        izinSatiri: await ev(`!!(${satir('kamera ve mikrofon')})`),
+        izinVarsayilan: await ev(`${satir('kamera ve mikrofon')}.querySelector('select').value`),
+        askiVarsayilan: await ev(`${satir('askıya al')}.querySelector('select').value`),
+        dusukOnce: await ev(`state.settings.lowMemMode`),
+      };
+      await ev(`${dusuk}.scrollIntoView({ block: 'center' })`); await sleep(300);
+      const dp = await merkez(`${dusuk}.querySelector('input[type=checkbox]')`);
+      await fare(dp.x, dp.y);
+      await bekle(`state.settings.lowMemMode === true`, 'düşük bellek anahtarı');
+      sonuc.ayarlar.bellek.dusukSonra = await ev(`state.settings.lowMemMode`);
+      sonuc.ayarlar.bellek.yenidenBaslatUyari = await ev(`!document.querySelector('#modal .pane.mem .hint.warn').hidden`);
+      await kare('05c-ayarlar-bellek-dusuk.png');
+      await fare(dp.x, dp.y); // geri al: duman profili temiz kalsın
+      await bekle(`state.settings.lowMemMode === false`, 'düşük bellek anahtarı geri');
       await tikla('#modal .mdl-btn.primary');
       await bekle(`document.querySelector('#modal').hidden`, 'ayarlar kapandı');
       sonuc.ayarlar.kapandi = await ev(`document.querySelector('#modal').hidden`);
