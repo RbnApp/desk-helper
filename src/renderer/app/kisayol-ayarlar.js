@@ -471,6 +471,11 @@ async function openSettings(tab = 'settings') {
         h('span', { class: 'mem-v', textContent: mb(r.kb) }))),
         asleep.size ? h('div', { class: 'hint', textContent: '💤 ' + t('Uyuyan panel: {n} (bellek kullanmıyor)', { n: asleep.size }) }) : null);
     }
+    const cacheMB = h('b', { textContent: '…' });
+    const cacheBtn = h('button', { textContent: '🧹 ' + t('Önbelleği temizle') });
+    const fillCache = async () => { cacheMB.textContent = (await window.desk.cacheSize()) + ' MB'; };
+    cacheBtn.onclick = async () => { cacheBtn.disabled = true; try { await window.desk.cacheClear(); } finally { cacheBtn.disabled = false; fillCache(); } };
+    fillCache();
     const memPane = h('div', { class: 'pane mem' },
       h('div', { class: 'hint', textContent: t('Her web paneli (WhatsApp, Telegram, YouTube, tarayıcı sekmeleri…) içinde ayrı bir Chrome sayfası çalışır; belleğin çoğu bunlardan gelir. Aynı siteleri Chrome\'da açmak da aşağı yukarı aynı belleği kullanır.') }),
       h('div', { class: 'row' }, h('span', {}, t('Toplam') + ': ', memTotal),
@@ -478,6 +483,8 @@ async function openSettings(tab = 'settings') {
           h('button', { textContent: '⟳ ' + t('Yenile'), onclick: () => fillMem() }),
           h('button', { textContent: '💤 ' + t('Şimdi uyut'), title: t('Başka sekmelerdeki uyutulabilir panelleri hemen uyut'), onclick: () => { sleepNow(); setTimeout(fillMem, 1500); } }))),
       memList,
+      h('div', { class: 'row' }, h('span', {}, t('Önbellek') + ': ', cacheMB), h('span', { class: 'fav-add' }, cacheBtn)),
+      h('div', { class: 'hint', textContent: t('Çerezler, girişler ve kayıtlı veriler silinmez. Uygulama önbelleği açılışta ve {n} MB üstüne çıkınca kendiliğinden temizler.', { n: 500 }) }),
       h('label', { class: 'row' }, t('Görünmeyen sekmelerdeki web panellerini uyut'),
         sel('sleepMin', [['0', t('Kapalı')], ['5', t('{n} dakika sonra', { n: 5 })], ['15', t('{n} dakika sonra', { n: 15 })], ['30', t('{n} dakika sonra', { n: 30 })], ['60', t('1 saat sonra')]])),
       h('div', { class: 'hint', textContent: t('Uyuyan panel sekmesine geçince kaldığı adresle yeniden açılır. WhatsApp, Telegram, Instagram ve X bildirim kaçmasın diye hiç uyutulmaz. Ses çalan veya son 15 dakikada ses çalmış paneller de uyutulmaz.') }));

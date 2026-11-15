@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('desk', {
   },
   photoMotion: (file) => ipcRenderer.invoke('photo:motion', file),
   memory: () => ipcRenderer.invoke('app:memory'),
+  cacheSize: () => ipcRenderer.invoke('cache:size'),
+  cacheClear: () => ipcRenderer.invoke('cache:clear'),
   iptv: {
     load: (src, refresh) => ipcRenderer.invoke('iptv:load', src, refresh),
     forget: (src) => ipcRenderer.invoke('iptv:forget', src),

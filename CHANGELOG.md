@@ -3,6 +3,12 @@
 Sürüm kuralı: X.Y.Z, her basamak 0–9 (0.3.9 → 0.4.0, 0.9.9 → 1.0.0; 0.3.9'a kadar sıfırsız sayıldı). Her sürüm git'te `vX.Y.Z` etiketiyle işaretlenir.
 GitHub'da yayımlanınca sürüm notu olarak bu dosyadaki ilgili bölüm kullanılır; uygulama güncellemeyi sorarken bu notu gösterir.
 
+## 0.4.7 · 2026-11-15
+
+**Yeni**
+- Uygulama kendi önbelleğini kendisi temizliyor. Web panellerinin ve tarayıcı profillerinin önbelleği (HTTP önbelleği, kod önbelleği, Service Worker CacheStorage) hiç budanmadığı için veri klasörü 4,9 GB'a kadar şişebiliyordu. Artık açılışın ardından (pencere açıldıktan sonra, kullanıcıyı bekletmeden) bir kez, ayrıca çalışırken toplam önbellek 500 MB'ı aşınca otomatik temizleniyor. Çerezler, girişler, localStorage, IndexedDB ve ayarlar silinmiyor; hesaplar açık kalıyor.
+- Ayarlar › Bellek sekmesinde önbelleğin güncel boyutu ve "Önbelleği temizle" düğmesi.
+
 ## 0.4.6 · 2026-11-06
 
 **Yeni**

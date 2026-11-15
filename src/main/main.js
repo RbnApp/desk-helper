@@ -407,6 +407,8 @@ ipcMain.handle('media:pick', async () => {
 
 // Bellek: Chromium her web paneli için ayrı işlem açar. İşlemlerin belleği (KB) ve hangi webContents'in hangi işlemde
 // olduğu döner; arayüz bunları panellere eşler (Ayarlar > Bellek).
+ipcMain.handle('cache:size', () => require('./cache-clean').olc().toplamMB);
+ipcMain.handle('cache:clear', async () => { const r = await require('./cache-clean').temizle('elle'); return r || { once: 0, sonra: 0 }; });
 ipcMain.handle('app:memory', () => {
   const procs = app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, name: m.name || m.serviceName || '', kb: m.memory.privateBytes || m.memory.workingSetSize || 0 }));
   const wcs = webContents.getAllWebContents().map((wc) => { try { return { id: wc.id, pid: wc.getOSProcessId(), type: wc.getType(), url: wc.getURL() }; } catch { return null; } }).filter(Boolean);
@@ -834,6 +836,7 @@ else {
   app.whenReady().then(() => {
     motion.cleanup();
     createWindow();
+    try { require('./cache-clean').baslat(); } catch (e) { console.warn('[desk] önbellek temizliği başlatılamadı: ' + (e?.message || e)); }
     // Önceki açılış güncellemeyle kapandıysa: sürüm değiştiyse sessizce biter, değişmediyse kullanıcıya haber verir
     // ve eksik kısayolları yeniden oluşturur (bkz. src/main/update.js).
     try { update.startup(); } catch (e) { update.log('warn', 'açılış toparlanması: ' + (e?.message || e)); }
